@@ -1,0 +1,36 @@
+{
+  "name": "comfy-station",
+  "version": "0.9.0",
+  "description": "Local-first, zero-runtime-dependency web controller for ComfyUI with Creator and Power modes, multi-character workflows, gallery comparison, and live monitoring.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "comfyui",
+    "stable-diffusion",
+    "character-consistency",
+    "local-first",
+    "self-hosted",
+    "nodejs",
+    "sqlite"
+  ],
+  "funding": "https://ko-fi.com/voxinthemachine",
+  "repository": "https://github.com/voxinthemachine/Comfy_Station",
+  "homepage": "https://github.com/voxinthemachine/Comfy_Station#readme",
+  "bugs": "https://github.com/voxinthemachine/Comfy_Station/issues",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test tests/*.test.mjs",
+    "test:unit": "node --test tests/core.test.mjs tests/recipe.test.mjs tests/monitor.test.mjs tests/multi-character.test.mjs tests/character-craft.test.mjs tests/character-scene.test.mjs tests/scene-library.test.mjs tests/creator-prompt.test.mjs tests/phase2f-pose.test.mjs tests/phase2g-lora.test.mjs tests/phase2h-inpaint.test.mjs tests/phase2i-upscale.test.mjs tests/phase7a-models.test.mjs tests/inspect.test.mjs tests/workspace-unit.test.mjs tests/compare.test.mjs",
+    "test:smoke": "ELECTRON_RUN_AS_NODE= electron tests/desktop-smoke.cjs",
+    "build": "tsc --noEmit",
+    "verify": "npm run build && npm test && python3 -m py_compile src/*.py"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -eu
+fail() {
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --error "$1"
+  else
+    printf 'Comfy Station: %s\n' "$1" >&2
+  fi
+  exit 1
+}
+
+mode=browser
+case "${1:-}" in
+  "") ;;
+  --browser) mode=browser ;;
+  --electron) mode=electron ;;
+  *) fail "Unknown option: $1 (expected --browser or --electron)" ;;
+esac
+
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/comfy-station/client.env"
+STATION_SSH_HOST="${STATION_SSH_HOST:-comfy-host}"
+STATION_PORT="${STATION_PORT:-3000}"
+if [[ -r "$cfg" ]]; then
+  while IFS='=' read -r raw_key raw_val || [[ -n "${raw_key:-}" ]]; do
+    [[ -z "$raw_key" || "$raw_key" =~ ^[[:space:]]*# ]] && continue
+    key=${raw_key//[[:space:]]/}
+    val=${raw_val#\"}
+    val=${val%\"}
+    val=${val#\'}
+    val=${val%\'}
+    case "$key" in
+      STATION_SSH_HOST) STATION_SSH_HOST=$val ;;
+      STATION_PORT) STATION_PORT=$val ;;
+    esac
+  done < "$cfg"
+fi
+
+[[ "$STATION_SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "Invalid STATION_SSH_HOST in $cfg"
+[[ "$STATION_PORT" =~ ^[0-9]+$ ]] && (( STATION_PORT >= 1 && STATION_PORT <= 65535 )) || fail "Invalid STATION_PORT in $cfg"
+
+if [[ -n "${XDG_RUNTIME_DIR:-}" ]]; then
+  export SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-$XDG_RUNTIME_DIR/ssh-agent.socket}"
+  systemctl --user start ssh-agent.socket || fail "SSH agent unavailable"
+fi
+key=""
+while IFS= read -r candidate; do
+  candidate=${candidate/#\~/$HOME}
+  if [[ -r "$candidate" ]]; then
+    key="$candidate"
+    break
+  fi
+done < <(ssh -G -- "$STATION_SSH_HOST" 2>/dev/null | awk '$1=="identityfile" {print $2}')
+if [[ -n "$key" && -r "$key.pub" ]] && ! ssh-add -T "$key.pub" >/dev/null 2>&1; then
+  askpass="${SSH_ASKPASS:-}"
+  if [[ -z "$askpass" && -x /usr/bin/ksshaskpass ]]; then
+    askpass=/usr/bin/ksshaskpass
+  fi
+  if [[ -n "$askpass" ]]; then
+    SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force ssh-add "$key" </dev/null || fail "Could not unlock the SSH key for $STATION_SSH_HOST."
+  else
+    ssh-add "$key" </dev/null || fail "Could not unlock the SSH key for $STATION_SSH_HOST."
+  fi
+fi
+ssh -o BatchMode=yes -o ConnectTimeout=8 -- "$STATION_SSH_HOST" systemctl --user start comfy-station comfyui || fail "Check GPU host connectivity, ComfyUI storage mounts, and user services."
+systemctl --user start comfy-station-tunnel || fail "Station tunnel could not start."
+for attempt in {1..20}; do
+  if curl --max-time 2 -fsS "http://127.0.0.1:${STATION_PORT}/api/auth/status" >/dev/null 2>&1; then
+    desktop="$HOME/.local/share/comfy-station/electron.cjs"
+    electron_bin="$(command -v electron 2>/dev/null || true)"
+    if [[ "$mode" == electron && -n "$electron_bin" && -r "$desktop" ]]; then
+      exec env STATION_PORT="$STATION_PORT" "$electron_bin" --class=comfy-station "$desktop"
+    fi
+    exec xdg-open "http://127.0.0.1:${STATION_PORT}/"
+  fi
+  sleep 1
+done
+fail "Station did not respond. Check the Station tunnel and port ${STATION_PORT}."

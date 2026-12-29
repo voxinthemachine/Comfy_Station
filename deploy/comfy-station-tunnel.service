@@ -1,0 +1,17 @@
+[Unit]
+Description=Comfy Station private SSH tunnel
+Wants=ssh-agent.socket
+After=ssh-agent.socket
+StartLimitIntervalSec=0
+
+[Service]
+Environment=SSH_AUTH_SOCK=%t/ssh-agent.socket
+Environment=STATION_SSH_HOST=comfy-host
+Environment=STATION_PORT=3000
+EnvironmentFile=-%h/.config/comfy-station/client.env
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=8 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -L 127.0.0.1:${STATION_PORT}:127.0.0.1:${STATION_PORT} -- ${STATION_SSH_HOST}
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

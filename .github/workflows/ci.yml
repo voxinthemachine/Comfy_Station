@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - name: Install system Pillow for Python helpers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
+      - name: Install dev dependencies
+        run: npm ci
+      - name: Type check
+        run: npm run build
+      - name: Run test suite
+        run: npm test
+      - name: Syntax-check Python helpers
+        run: python3 -m py_compile src/*.py

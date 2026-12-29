@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Comfy Station
+Comment=Launch Comfy Station
+Exec=comfy-station
+Icon=comfy-station
+Terminal=false
+Type=Application
+Categories=Graphics;
+StartupWMClass=comfy-station
+Actions=Electron;
+
+[Desktop Action Electron]
+Name=Open in standalone window
+Exec=comfy-station --electron

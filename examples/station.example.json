@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "output": "/path/to/ComfyUI/output",
+  "port": 3000,
+  "comfyPort": 8188,
+  "galleryHiddenRetentionDays": 30
+}
