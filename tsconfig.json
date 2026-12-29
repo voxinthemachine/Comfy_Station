@@ -4,8 +4,10 @@
     "module": "nodenext",
     "strict": true,
     "allowJs": true,
+    "noEmit": true,
     "types": ["node"],
-    "erasableSyntaxOnly": true, "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "rewriteRelativeImportExtensions": true,
     "skipLibCheck": true
   },
   "include": ["src"]
