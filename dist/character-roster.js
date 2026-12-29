@@ -64,7 +64,6 @@ export async function openCharacterWizard({
 
   modal(`<section class="wizard-shell" id="character-wizard">
     <div class="wizard-head">
-      <h3>Create a Character</h3>
       <p class="muted-small">Describe your character in plain English — Comfy Station builds the structured prompt and negative guards automatically.</p>
       <ol class="wizard-steps" aria-label="Creation steps">
         <li data-wstep="1" class="active"><span>1</span> Basics &amp; Style</li>
@@ -175,7 +174,7 @@ export async function openCharacterWizard({
         <button type="submit" id="wiz-submit" class="primary" hidden>Create Character</button>
       </div>
     </form>
-  </section>`);
+  </section>`, { title: "Create a Character", dismissOnBackdrop: false });
 
   const root = document.querySelector("#character-wizard");
   const form = root.querySelector("#wizard-form");

@@ -11,6 +11,7 @@ import {
   extractFreeformDraft,
   FREEFORM_ASPECT_PRESETS,
   generateSeedList,
+  shortPillLabel,
 } from "../dist/creator-prompt.mjs";
 import { defaultsFor } from "../dist/recipe.mjs";
 import { matrix, starterProfile, starterTemplate } from "../src/characters.mjs";
@@ -432,4 +433,21 @@ test("extractFreeformDraft recovers prompt, negative, aspect ratio, family, and 
   });
 
   assert.equal(extractFreeformDraft({ info: {}, graph: null }), null);
+});
+
+test("shortPillLabel derives readable snippets for generated W/P codes and preserves custom names", () => {
+  assert.equal(
+    shortPillLabel("W00", "Simple dark studio tee and tailored trousers, plain boots."),
+    "W00 · Simple dark studio…",
+  );
+  assert.equal(
+    shortPillLabel("W01", "Navy cloak, warm scarf."),
+    "W01 · Navy cloak",
+  );
+  assert.equal(
+    shortPillLabel("P01", "Standing relaxed three-quarter turn, weight on one foot."),
+    "P01 · Standing relaxed…",
+  );
+  assert.equal(shortPillLabel("Tavern", "Emerald wool cape."), "Tavern");
+  assert.equal(shortPillLabel("W02", ""), "W02");
 });

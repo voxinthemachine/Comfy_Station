@@ -481,7 +481,7 @@ export function galleryIndex(
       return m;
     };
     const newByInodeKey = countBy(
-      (p) => `${p.inodeKey}:${p.size}:${p.contentSha}`,
+      (p) => `${p.inodeKey}:${p.size}:${p.modified}:${p.contentSha}`,
     );
     const newByLegacyInode = countBy(
       (p) => `${p.inodeKey}:${p.size}:${p.modified}`,
@@ -489,7 +489,7 @@ export function galleryIndex(
     const newByContent = countBy((p) => `${p.size}:${p.contentSha}`);
 
     const findTier1a = db.prepare(
-      "SELECT id,favorite FROM library WHERE root=? AND visible=0 AND inode_key=? AND size=? AND content_sha256=?",
+      "SELECT id,favorite FROM library WHERE root=? AND visible=0 AND inode_key=? AND size=? AND modified=? AND content_sha256=?",
     );
     const findTier1b = db.prepare(
       "SELECT id,favorite FROM library WHERE root=? AND visible=0 AND content_sha256 IS NULL AND inode_key=? AND size=? AND modified=?",
@@ -512,10 +512,18 @@ export function galleryIndex(
       db.exec("BEGIN");
       try {
         let pred: { id: string; favorite: number } | undefined;
-        const t1a = findTier1a.all(root, p.inodeKey, p.size, p.contentSha);
+        const t1a = findTier1a.all(
+          root,
+          p.inodeKey,
+          p.size,
+          p.modified,
+          p.contentSha,
+        );
         if (
           t1a.length === 1 &&
-          newByInodeKey.get(`${p.inodeKey}:${p.size}:${p.contentSha}`) === 1
+          newByInodeKey.get(
+            `${p.inodeKey}:${p.size}:${p.modified}:${p.contentSha}`,
+          ) === 1
         ) {
           pred = { id: String(t1a[0].id), favorite: Number(t1a[0].favorite) };
         } else if (t1a.length === 0) {

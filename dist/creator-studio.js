@@ -9,6 +9,7 @@ import {
   buildFreeformGraph,
   extractFreeformDraft,
   generateSeedList,
+  shortPillLabel,
 } from "./creator-prompt.mjs";
 import {
   NEUTRAL_EQUIPMENT,
@@ -325,6 +326,7 @@ export async function mountCreatorCharacterStudio(
   </div>
 
   <div class="creator-layout">
+    <div class="creator-main-col">
     <section class="card card-body creator-composer">
       <div class="creator-pack-bar">
         <div class="creator-pack-bar-copy">
@@ -342,7 +344,7 @@ export async function mountCreatorCharacterStudio(
         <div class="choice-pills" id="cs-outfit-pills">
           ${wardrobeKeys
             .map(
-              (k) => `<button type="button" class="choice-pill ${state.outfitMode === k ? "active" : ""}" data-outfit="${esc(k)}" title="${esc(activeProfile.wardrobes[k])}">${esc(k)}</button>`,
+              (k) => `<button type="button" class="choice-pill ${state.outfitMode === k ? "active" : ""}" data-outfit="${esc(k)}" title="${esc(activeProfile.wardrobes[k])}">${esc(shortPillLabel(k, activeProfile.wardrobes[k]))}</button>`,
             )
             .join("")}
           <button type="button" class="choice-pill ${state.outfitMode === "custom" ? "active" : ""}" data-outfit="custom">+ Custom outfit</button>
@@ -376,7 +378,7 @@ export async function mountCreatorCharacterStudio(
           ).join("")}
           ${presetKeys
             .map(
-              (k) => `<button type="button" class="choice-pill" data-pose-saved="${esc(k)}" title="${esc(activeProfile.presets[k].pose)}">Saved · ${esc(k)}</button>`,
+              (k) => `<button type="button" class="choice-pill" data-pose-saved="${esc(k)}" title="${esc(activeProfile.presets[k].pose)}">${esc(shortPillLabel(k, activeProfile.presets[k].pose))}</button>`,
             )
             .join("")}
           <button type="button" class="choice-pill" data-pose-custom>Custom pose</button>
@@ -497,12 +499,16 @@ export async function mountCreatorCharacterStudio(
       <div id="cs-craft-box" aria-live="polite"></div>
 
       <div id="cs-submit-error" class="hint amber section-space" role="alert" hidden></div>
+    </section>
 
-      <div class="button-row creator-generate-row">
-        <button type="button" id="cs-generate" class="primary creator-gen-btn">Generate</button>
+    <div class="creator-sticky-bar">
+      <div class="studio-context">
+        <strong id="cs-scene-summary"></strong>
         <span id="cs-job-pill" class="pill purple" aria-live="polite"></span>
       </div>
-    </section>
+      <button type="button" id="cs-generate" class="primary creator-gen-btn" title="Generate with Ctrl+Enter" aria-keyshortcuts="Control+Enter Meta+Enter">Generate</button>
+    </div>
+    </div>
 
     <aside class="card card-body creator-output-panel">
       <div class="creator-output-head">
@@ -606,11 +612,33 @@ export async function mountCreatorCharacterStudio(
     });
     find("#cs-seed-custom-wrap").hidden = state.variationMode !== "custom";
 
-    // Job count + live prompt preview + advisories
+    // Job count + sticky summary + live prompt preview + advisories
     const genBtn = find("#cs-generate");
     const jobPill = find("#cs-job-pill");
+    const sceneSummary = find("#cs-scene-summary");
     const inspectBody = find("#cs-inspect-body");
     const craftBox = find("#cs-craft-box");
+    if (sceneSummary) {
+      const outfitSummary =
+        state.outfitMode === "custom"
+          ? summarizeSnippet(state.customOutfits, 24) || "Custom outfit"
+          : shortPillLabel(
+              state.outfitMode,
+              activeProfile.wardrobes[state.outfitMode],
+              18,
+            );
+      const poseSummary =
+        state.poseMode === "neutral"
+          ? "Neutral standing"
+          : state.poseMode.startsWith("preset:")
+            ? shortPillLabel(
+                state.poseMode.slice(7),
+                activeProfile.presets?.[state.poseMode.slice(7)]?.pose,
+                18,
+              )
+            : summarizeSnippet(state.customPoses, 22) || "Custom pose";
+      sceneSummary.textContent = `${activeCard.name} · ${outfitSummary} · ${poseSummary}`;
+    }
     try {
       const cfg = buildConfigForSubmit(false);
       const est = estimateJobCount(cfg.axes, cfg.seeds);
@@ -1245,12 +1273,12 @@ export async function mountCreatorCharacterStudio(
           }
           const imgUrl = `/api/characters/${a.job}/image`;
           return `<article class="creator-img-card" data-cs-card="${esc(a.job)}">
-            <a href="${imgUrl}" target="_blank" rel="noopener"><img loading="lazy" src="${imgUrl}" alt="${esc(v.title)}"></a>
+            <button type="button" class="creator-img-thumb" data-preview-cell="${idx}" aria-label="Preview ${esc(v.title)}"><img loading="lazy" src="${imgUrl}" alt="${esc(v.title)}"></button>
             <div class="creator-img-meta">
               <small>${esc(v.title)}</small>
               <div class="button-row" style="margin-top:8px">
                 <button type="button" class="small" data-tweak-cell="${idx}">Tweak scene</button>
-                <a class="small" href="${imgUrl}" target="_blank" rel="noopener">Full size</a>
+                <a class="button-link secondary small" href="${imgUrl}" target="_blank" rel="noopener">Full size</a>
                 <button type="button" class="small danger" data-cs-delete="${esc(a.job)}">Delete</button>
               </div>
             </div>
@@ -1308,6 +1336,39 @@ export async function mountCreatorCharacterStudio(
             toast(err.message || "Could not delete image.");
             if (btn.isConnected) btn.disabled = false;
           }
+        };
+      });
+
+      liveBox.querySelectorAll("[data-preview-cell]").forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.previewCell);
+          const cell = run.cells[idx];
+          const a = cell?.attempts?.at(-1);
+          if (!cell || !a || !modal) return;
+          const v = describeRunVariation(cell.plan);
+          const imgUrl = `/api/characters/${a.job}/image`;
+          modal(`<div class="creator-modal-preview">
+            <img src="${imgUrl}" alt="${esc(v.title)}" style="width:100%;max-height:66vh;object-fit:contain;margin-top:10px;border-radius:8px;background:#14161e">
+            <div class="button-row">
+              <button type="button" class="primary" id="cs-modal-tweak">Tweak scene</button>
+              <a class="button-link secondary" href="${imgUrl}" download>Download</a>
+              <a class="button-link secondary small" href="${imgUrl}" target="_blank" rel="noopener">Open full</a>
+            </div>
+          </div>`, { title: v.title });
+          document.querySelector("#cs-modal-tweak")?.addEventListener("click", async () => {
+            document.querySelector("#modal")?.close();
+            clearTimeout(pollTimer);
+            openCreatorSceneFromRun({ runId: run.id, cellIndex: idx });
+            await mountCreatorCharacterStudio(host, {
+              station,
+              esc,
+              toast,
+              modal,
+              openGallery,
+              openWizard,
+            });
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
         };
       });
 
@@ -1373,6 +1434,21 @@ export async function mountCreatorCharacterStudio(
     }
   };
 
+  host.onkeydown = (e) => {
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.key === "Enter" &&
+      !document.querySelector("#modal")?.open &&
+      !document.querySelector("#scene-library-dialog")?.open
+    ) {
+      const genBtn = find("#cs-generate");
+      if (genBtn && !genBtn.disabled) {
+        e.preventDefault();
+        genBtn.click();
+      }
+    }
+  };
+
   syncComposerUI();
   await renderResultsPanel();
 }
@@ -1435,6 +1511,7 @@ export async function mountCreatorFreeform(
   }
 
   host.innerHTML = `<div class="creator-layout">
+    <div class="creator-main-col">
     <section class="card card-body creator-composer">
       <div class="field">
         <div class="field-heading">
@@ -1483,12 +1560,15 @@ export async function mountCreatorFreeform(
       </details>
 
       <div id="ff-error" class="hint amber section-space" role="alert" hidden></div>
+    </section>
 
-      <div class="button-row creator-generate-row">
-        <button type="button" id="ff-generate" class="primary creator-gen-btn">Generate Image</button>
+    <div class="creator-sticky-bar">
+      <div class="studio-context">
         <span id="ff-model-note" class="muted-small"></span>
       </div>
-    </section>
+      <button type="button" id="ff-generate" class="primary creator-gen-btn" title="Generate with Ctrl+Enter" aria-keyshortcuts="Control+Enter Meta+Enter">Generate Image</button>
+    </div>
+    </div>
 
     <aside class="card card-body creator-output-panel">
       <div class="creator-output-head">
@@ -1496,6 +1576,7 @@ export async function mountCreatorFreeform(
         <button type="button" id="ff-open-gallery" class="small quiet">Open Gallery →</button>
       </div>
       <div id="ff-result-box"></div>
+      <div id="ff-recent-jobs" class="section-space"></div>
     </aside>
   </div>`;
 
@@ -1658,6 +1739,43 @@ export async function mountCreatorFreeform(
   }
   find("#ff-open-gallery").onclick = () => openGallery?.({});
 
+  async function renderFreeformRecent(jobsList = null) {
+    const recentBox = find("#ff-recent-jobs");
+    if (!recentBox || !host.isConnected) return;
+    let list = jobsList;
+    if (!Array.isArray(list)) {
+      try {
+        list = await station("jobs").then((r) => r.json());
+      } catch {
+        return;
+      }
+    }
+    if (!host.isConnected) return;
+    const recent = list
+      .filter(
+        (j) =>
+          !j.characterRun &&
+          (["Submitting", "Queued", "Running"].includes(j.status) ||
+            j.outputs?.length),
+      )
+      .slice(0, 5);
+    if (!recent.length) {
+      recentBox.innerHTML = "";
+      return;
+    }
+    recentBox.innerHTML = `<h3>Recent freeform</h3><div class="creator-recent-list">${recent
+      .map(
+        (j) => `<button type="button" class="creator-recent-item ${j.id === activeFreeformJobId ? "active" : ""}" data-ff-job="${esc(j.id)}"><span>${esc(summarizeSnippet(j.name, 26))}</span><span class="pill ${["Submitting", "Queued", "Running"].includes(j.status) ? "purple" : ""}">${esc(j.status === "Completed" ? new Date(j.created).toLocaleDateString() : j.status)}</span></button>`,
+      )
+      .join("")}</div>`;
+    recentBox.querySelectorAll("[data-ff-job]").forEach((b) => {
+      b.onclick = () => {
+        activeFreeformJobId = b.dataset.ffJob;
+        renderFreeformResult();
+      };
+    });
+  }
+
   async function renderFreeformResult() {
     clearTimeout(pollTimer);
     if (!host.isConnected) return;
@@ -1665,6 +1783,7 @@ export async function mountCreatorFreeform(
     if (!box) return;
     if (!activeFreeformJobId) {
       box.innerHTML = `<div class="gallery-empty" style="min-height:220px"><div class="empty"><h3>Ready to generate</h3><p>Type a description on the left and click <strong>Generate Image</strong>.</p></div></div>`;
+      await renderFreeformRecent();
       return;
     }
     try {
@@ -1724,9 +1843,9 @@ export async function mountCreatorFreeform(
         const reuseDraft = extractFreeformDraft({ graph: job.graph });
         box.innerHTML = `<div class="creator-img-grid">${job.outputs
           .map(
-            (o) => `<article class="creator-img-card" data-ff-card="${esc(o.id)}">
-              <a href="/api/outputs/${encodeURIComponent(o.id)}/download" target="_blank" rel="noopener"><img src="/api/outputs/${encodeURIComponent(o.id)}/download" alt="${esc(o.filename)}"></a>
-              <div class="creator-img-meta"><small>${esc(o.filename)}</small><div class="button-row" style="margin-top:8px"><a class="small" href="/api/outputs/${encodeURIComponent(o.id)}/download" download>Download</a>${reuseDraft ? `<button type="button" class="small" data-ff-reuse>Reuse prompt</button>` : ""}<button type="button" class="small danger" data-ff-delete="${esc(o.id)}">Delete</button></div></div>
+            (o, idx) => `<article class="creator-img-card" data-ff-card="${esc(o.id)}">
+              <button type="button" class="creator-img-thumb" data-ff-preview="${idx}" aria-label="Preview ${esc(o.filename)}"><img src="/api/outputs/${encodeURIComponent(o.id)}/download" alt="${esc(o.filename)}"></button>
+              <div class="creator-img-meta"><small>${esc(o.filename)}</small><div class="button-row" style="margin-top:8px"><a class="button-link secondary small" href="/api/outputs/${encodeURIComponent(o.id)}/download" download>Download</a>${reuseDraft ? `<button type="button" class="small" data-ff-reuse>Reuse prompt</button>` : ""}<button type="button" class="small danger" data-ff-delete="${esc(o.id)}">Delete</button></div></div>
             </article>`,
           )
           .join("")}</div>`;
@@ -1762,9 +1881,24 @@ export async function mountCreatorFreeform(
             }
           };
         });
+        box.querySelectorAll("[data-ff-preview]").forEach((b) => {
+          b.onclick = () => {
+            const o = job.outputs[Number(b.dataset.ffPreview)];
+            if (!o || !modal) return;
+            const url = `/api/outputs/${encodeURIComponent(o.id)}/download`;
+            modal(`<div class="creator-modal-preview">
+              <img src="${url}" alt="${esc(o.filename)}" style="width:100%;max-height:66vh;object-fit:contain;margin-top:10px;border-radius:8px;background:#14161e">
+              <div class="button-row">
+                <a class="button-link" href="${url}" download>Download original</a>
+                <a class="button-link secondary small" href="${url}" target="_blank" rel="noopener">Open full</a>
+              </div>
+            </div>`, { title: o.filename });
+          };
+        });
       } else {
         box.innerHTML = `<div class="hint amber">${esc(job.error || "Status: " + job.status)}</div>`;
       }
+      await renderFreeformRecent(jobsList);
     } catch {
       box.innerHTML = `<p class="muted-small">Could not check job status right now.</p>`;
     }
@@ -1840,6 +1974,21 @@ export async function mountCreatorFreeform(
       if (btn.isConnected) {
         btn.disabled = false;
         btn.textContent = "Generate Image";
+      }
+    }
+  };
+
+  host.onkeydown = (e) => {
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.key === "Enter" &&
+      !document.querySelector("#modal")?.open &&
+      !document.querySelector("#scene-library-dialog")?.open
+    ) {
+      const genBtn = find("#ff-generate");
+      if (genBtn && !genBtn.disabled) {
+        e.preventDefault();
+        genBtn.click();
       }
     }
   };

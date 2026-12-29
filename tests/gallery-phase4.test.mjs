@@ -529,8 +529,8 @@ test(
     const oldAId = byName("a.png").id;
 
     // 1. Cross-FS-style move: new file (new inode) with identical bytes, unlink old.
-    unlinkSync(root + "/a.png");
     writeFileSync(root + "/a-moved.png", bytesA);
+    unlinkSync(root + "/a.png");
     // 2. Replaced file at same path with different bytes.
     writeFileSync(root + "/b.png", bytesB2);
     // 3. Duplicate copy while original remains visible.

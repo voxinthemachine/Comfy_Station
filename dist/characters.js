@@ -1578,7 +1578,6 @@ export async function mountCharacters(
     const existing = chars;
     const srcDefault = activeCharacter();
     modal(`<section class="creative" id="new-char-modal">
-      <h3>New character</h3>
       <form id="new-char-form" class="fields">
         <div class="full button-row" style="margin:0">
           <label><input style="width:auto" type="radio" name="mode" value="blank" checked> Blank starter</label>
@@ -1662,7 +1661,7 @@ export async function mountCharacters(
         <p id="nc-error" class="hint amber full" role="alert" hidden></p>
         <div class="button-row full"><button type="submit" class="primary">Create character</button></div>
       </form>
-    </section>`);
+    </section>`, { title: "New character", dismissOnBackdrop: false });
     const form = document.querySelector("#new-char-form");
     const dupWrap = form.querySelector("#dup-source-wrap");
     const dupSelect = form.querySelector("#dup-source");
@@ -2480,6 +2479,7 @@ export async function mountCharacters(
       button.onclick = () => {
         modal(
           `<p>Scroll to inspect at native resolution.</p><div id="crop" style="overflow:auto;height:55vh"><img style="max-width:none;width:auto" src="${image(button.dataset.face)}"></div>`,
+          { title: "Inspect face crop" },
         );
         const crop = document.querySelector("#crop");
         crop.firstChild.onload = () =>

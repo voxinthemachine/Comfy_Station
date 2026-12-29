@@ -435,6 +435,31 @@ app
       await js("document.querySelector('[data-nav=create]').click()");
       await wait("!!document.querySelector('#creator-studio .creator-composer')");
       assert.ok(await js("!!document.querySelector('#cs-generate')"));
+      assert.ok(await js("!!document.querySelector('#creator-studio .creator-sticky-bar #cs-generate')"));
+      // Verify shortPillLabel renders descriptive snippets on generated W## outfit pills
+      assert.ok(
+        await js("document.querySelector('#cs-outfit-pills [data-outfit^=\"W\"]').textContent.includes('·')"),
+      );
+      // Verify dark-mode active choice pill background differs from inactive pill background
+      await js(`(() => {
+        localStorage.setItem('station-theme', 'dark');
+        dispatchEvent(new Event('station-theme'));
+      })()`);
+      const darkPillCheck = await js(`(() => {
+        const active = document.querySelector('#cs-outfit-pills .choice-pill.active');
+        const inactive = document.querySelector('#cs-outfit-pills .choice-pill:not(.active)');
+        return {
+          theme: document.documentElement.dataset.theme,
+          activeBg: getComputedStyle(active).backgroundColor,
+          inactiveBg: getComputedStyle(inactive).backgroundColor,
+        };
+      })()`);
+      assert.equal(darkPillCheck.theme, "dark");
+      assert.notEqual(
+        darkPillCheck.activeBg,
+        darkPillCheck.inactiveBg,
+        "Dark-mode active choice pill should stand out from inactive pills",
+      );
       // Milestone 3: Creator Scene Studio controls, auto match-setting lighting, and Freeform switch
       await js(`(() => {
         document.querySelector('[data-outfit="custom"]').click();
@@ -485,6 +510,7 @@ app
       // Test Freeform Image tab inside Create
       await js("document.querySelector('[data-create-mode=\"freeform\"]').click()");
       await wait("!!document.querySelector('#ff-positive')");
+      assert.ok(await js("!!document.querySelector('#creator-freeform .creator-sticky-bar #ff-generate')"));
       await js("document.querySelector('[data-aspect=\"landscape\"]').click()");
       assert.ok(
         await js("document.querySelector('#ff-model-note').textContent.includes('Landscape')"),
@@ -497,6 +523,10 @@ app
       await wait("!!document.querySelector('#roster-grid .roster-card')");
       await js("document.querySelector('#roster-new-character').click()");
       await wait("!!document.querySelector('#character-wizard')");
+      assert.equal(
+        await js("document.querySelector('#modal-title')?.textContent"),
+        "Create a Character",
+      );
       await js(`(() => {
         const w = document.querySelector('#character-wizard');
         w.querySelector('#wiz-name').value = 'Silver Ranger';
@@ -543,6 +573,23 @@ app
         await js("document.querySelector('#lightbox .tech-details').open"),
         false,
       );
+      assert.notEqual(
+        await js("document.querySelector('#modal-title')?.textContent"),
+        "Comfy Station",
+      );
+      // Verify Favorite toggle & saving collections keep Lightbox open
+      assert.ok(await js("!!document.querySelector('#lightbox [data-lightbox-star=\"0\"]')"));
+      await js("document.querySelector('#lightbox [data-lightbox-star=\"0\"]').click()");
+      await wait("document.querySelector('#lightbox [data-lightbox-star=\"0\"]').getAttribute('aria-pressed') === 'true'");
+      await js(`(() => {
+        const input = document.querySelector('#lightbox .organize input');
+        input.value = 'UXSmokeTag';
+        document.querySelector('#lightbox .organize').requestSubmit();
+      })()`);
+      await wait("document.querySelector('#lightbox .organize-chips').textContent.includes('UXSmokeTag')");
+      assert.equal(await js("document.querySelector('#modal').open"), true);
+      await js("document.querySelector('#lightbox [data-lightbox-star=\"0\"]').click()");
+      await wait("document.querySelector('#lightbox [data-lightbox-star=\"0\"]').getAttribute('aria-pressed') === 'false'");
       await js("document.querySelector('#close-modal').click()");
       await wait("!document.querySelector('#modal').open");
       await js("document.querySelector('[data-nav=activity]').click()");
@@ -780,15 +827,25 @@ app
         null,
       );
       await wait("document.querySelectorAll('#tiles article').length === 3");
-      // Select 2 images -> synchronized zoom + split view check
+      assert.equal(await js("document.querySelector('#gallery-selection-bar').hidden"), true);
+      // Select 2 images -> floating selection bar + synchronized zoom + split view check
       await js(`
         const picks = [...document.querySelectorAll('#tiles [data-do=pick]')];
         picks[0].click();
         picks[1].click();
       `);
+      await wait("!document.querySelector('#gallery-selection-bar').hidden");
       await wait("document.querySelector('#review').textContent === 'Compare (2)'");
       await js("document.querySelector('#review').click()");
       await wait("document.querySelectorAll('#lightbox .zoom-stage').length === 2");
+      assert.equal(
+        await js("document.querySelector('#modal-title')?.textContent"),
+        "Compare 2 images",
+      );
+      assert.equal(
+        await js("document.querySelectorAll('#lightbox [data-lightbox-star]').length"),
+        2,
+      );
       assert.ok(await js("!!document.querySelector('#compare-split')"));
       assert.ok(await js("!!document.querySelector('#compare-export')"));
       await js("document.querySelector('[data-zoom=\"2\"]').click()");

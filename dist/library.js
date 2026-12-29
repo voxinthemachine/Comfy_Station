@@ -80,8 +80,9 @@ export function libraryView({ header, ico }) {
 <div id="active-collections" class="filter-chips" hidden></div>
 </form>
 <div class="library-bar"><button id="stars" aria-pressed="false">☆ Favorites</button><span role="status">Reading host gallery…</span>
-<button id="prune-hidden" class="small quiet" hidden>Prune hidden (0)</button><button id="clear-picks" class="small quiet">Clear selection</button><button id="bulk-tag" class="small" hidden>Tag selected (0)</button><button id="bulk-delete" class="small danger" hidden>Delete selected (0)</button><button id="review" disabled>Compare (0/2–4)</button><button id="rescan">${ico("refresh")} Refresh</button></div>
-<div id="tiles"></div><div class="library-bar" id="pages"></div></section>`
+<button id="prune-hidden" class="small quiet" hidden>Prune hidden (0)</button><button id="rescan">${ico("refresh")} Refresh</button></div>
+<div id="tiles"></div><div class="library-bar" id="pages"></div>
+<div id="gallery-selection-bar" class="gallery-selection-bar" hidden><strong id="selection-count"></strong><div class="button-row no-margin"><button id="clear-picks" class="small quiet">Clear selection</button><button id="bulk-tag" class="small">Tag selected (0)</button><button id="bulk-delete" class="small danger" hidden>Delete selected (0)</button><button id="review" disabled>Compare (0/2–4)</button></div></div></section>`
   );
 }
 
@@ -117,13 +118,14 @@ export function mountLibrary(
   latestId = null;
   const selected = () => {
     const n = selection.size;
-    $("#clear-picks").style.display = n ? "" : "none";
-    $("#bulk-tag").hidden = !n;
+    $("#gallery-selection-bar").hidden = n === 0;
+    $("#selection-count").textContent = `${n} image${n === 1 ? "" : "s"} selected`;
     $("#bulk-tag").textContent = "Tag selected (" + n + ")";
     $("#bulk-delete").hidden = !n;
     $("#bulk-delete").textContent = "Delete selected (" + n + ")";
     const canCompare = n >= MIN_COMPARE && n <= MAX_COMPARE;
     $("#review").disabled = !canCompare;
+    $("#review").classList.toggle("primary", canCompare);
     $("#review").textContent = canCompare
       ? "Compare (" + n + ")"
       : n > MAX_COMPARE
@@ -177,7 +179,7 @@ export function mountLibrary(
           .map((c) => `<span class="tag-chip" title="${esc(c)}">${esc(c)}</span>`)
           .join("")}${cols.length > 3 ? `<span class="tag-chip more">+${cols.length - 3}</span>` : ""}</div>`
       : "";
-    return `<article data-id="${row.id}">
+    return `<article data-id="${row.id}" class="${checked ? "is-selected" : ""}">
  <button class="artwork" data-do="open" aria-label="View ${esc(row.name)}"><img loading="lazy" src="${path(row, "thumb")}" alt="${esc(row.name)}"></button>
  <button class="mark" data-do="star" aria-label="Favorite ${esc(row.name)}" aria-pressed="${!!row.favorite}">${row.favorite ? "★" : "☆"}</button>
  <div class="caption"><h3 title="${esc(row.name)}">${esc(row.name)}</h3><p title="${esc(model(row))}">${esc(model(row))}</p>
@@ -185,6 +187,17 @@ export function mountLibrary(
  ${chips}
  <div class="flex between"><button class="small quiet" data-do="pick" aria-pressed="${checked}">${checked ? "✓ Selected" : "Select"}</button>
  <a title="Download original" aria-label="Download ${esc(row.name)}" href="${path(row, "download")}" download>${ico("download")}</a></div></div></article>`;
+  }
+  function syncSelectionTiles() {
+    for (const article of host.querySelectorAll("#tiles article[data-id]")) {
+      const checked = selection.has(article.dataset.id);
+      article.classList.toggle("is-selected", checked);
+      const pickBtn = article.querySelector('[data-do="pick"]');
+      if (pickBtn) {
+        pickBtn.setAttribute("aria-pressed", String(checked));
+        pickBtn.textContent = checked ? "✓ Selected" : "Select";
+      }
+    }
   }
   async function load() {
     if (!host.isConnected) return;
@@ -229,12 +242,7 @@ export function mountLibrary(
           : data.skipped
             ? " · " + data.skipped + " skipped"
             : "");
-      const key = JSON.stringify([
-        data.rows,
-        data.total,
-        data.offset,
-        Array.from(selection.keys()),
-      ]);
+      const key = JSON.stringify([data.rows, data.total, data.offset]);
       rows = data.rows;
       if (
         pendingPair &&
@@ -251,7 +259,10 @@ export function mountLibrary(
           status.textContent +=
             " · Waiting for both originals. Check Jobs if a run failed.";
       }
-      if (key === last) return;
+      if (key === last) {
+        syncSelectionTiles();
+        return;
+      }
       last = key;
       const active = document.activeElement,
         focusId = active?.closest?.("[data-id]")?.dataset.id;
@@ -378,9 +389,12 @@ export function mountLibrary(
   async function view(items, move = false) {
     const dialog = document.querySelector("#modal");
     const compare = items.length >= MIN_COMPARE && items.length <= MAX_COMPARE;
+    const modalTitle = compare
+      ? `Compare ${items.length} images`
+      : items[0]?.name || "Image details";
     let cleanupCompare = null;
     if (!move) {
-      modal('<div id="lightbox"></div>');
+      modal('<div id="lightbox"></div>', { title: modalTitle });
       dialog.addEventListener(
         "close",
         () => {
@@ -391,6 +405,9 @@ export function mountLibrary(
         },
         { once: true },
       );
+    } else {
+      const titleEl = dialog.querySelector("#modal-title");
+      if (titleEl) titleEl.textContent = modalTitle;
     }
     const box = dialog.querySelector("#lightbox");
     box.className = compare ? "pair" : "";
@@ -466,9 +483,15 @@ export function mountLibrary(
           const deleteButton = !compare
             ? `<button type="button" class="danger" data-delete-image="${i}">Delete image</button>`
             : "";
+          const hasPrimaryCta =
+            creatorMode && !compare
+              ? Boolean((charRun && openQuickScene) || freeformDraft)
+              : Boolean((charRun && openQuickScene) || graph);
+          const downloadClass = `button-link${hasPrimaryCta ? " secondary" : ""}`;
+          const starBtn = `<button type="button" class="small" data-lightbox-star="${i}" aria-pressed="${!!row.favorite}">${row.favorite ? "★ Favorited" : "☆ Favorite"}</button>`;
           const powerButtons = `${graph ? `<button class="${charRun && openQuickScene ? "" : "primary"}" data-reuse="${i}">Reuse settings</button><button data-inspect="${i}">Check dependencies</button>` : ""}${studioValues(graph) ? `<button data-shuffle data-reuse="${i}">Vary seed</button>` : ""}`;
-          const creatorPrimaryRow = `<div class="button-row"><a class="button-link" href="${path(row, "download")}" download>Download original</a>${compare ? `<a class="small" href="${path(row, "original")}" target="_blank" rel="noopener">Open full</a>` : ""}${charRun && openQuickScene ? `<button class="primary" data-reuse-quick="${i}">Tweak in Create</button>` : freeformDraft ? `<button class="primary" data-reuse-freeform="${i}">Reuse prompt in Create</button>` : ""}${canApprovePortrait ? `<button data-approve-portrait="${i}">Set as Character Portrait</button>` : ""}${deleteButton}</div>`;
-          const powerPrimaryRow = `<div class="button-row"><a class="button-link" href="${path(row, "download")}" download>Download original</a>${compare ? `<a class="small" href="${path(row, "original")}" target="_blank" rel="noopener">Open full</a>` : ""}${charRun && openQuickScene ? `<button class="primary" data-reuse-quick="${i}">Reuse in Quick Scene</button>` : ""}${canApprovePortrait ? `<button data-approve-portrait="${i}">Set as Character Portrait</button>` : ""}${powerButtons}${deleteButton}</div>`;
+          const creatorPrimaryRow = `<div class="button-row">${starBtn}<a class="${downloadClass}" href="${path(row, "download")}" download>Download original</a>${compare ? `<a class="button-link secondary small" href="${path(row, "original")}" target="_blank" rel="noopener">Open full</a>` : ""}${charRun && openQuickScene ? `<button class="primary" data-reuse-quick="${i}">Tweak in Create</button>` : freeformDraft ? `<button class="primary" data-reuse-freeform="${i}">Reuse prompt in Create</button>` : ""}${canApprovePortrait ? `<button data-approve-portrait="${i}">Set as Character Portrait</button>` : ""}${deleteButton}</div>`;
+          const powerPrimaryRow = `<div class="button-row">${starBtn}<a class="${downloadClass}" href="${path(row, "download")}" download>Download original</a>${compare ? `<a class="button-link secondary small" href="${path(row, "original")}" target="_blank" rel="noopener">Open full</a>` : ""}${charRun && openQuickScene ? `<button class="primary" data-reuse-quick="${i}">Reuse in Quick Scene</button>` : ""}${canApprovePortrait ? `<button data-approve-portrait="${i}">Set as Character Portrait</button>` : ""}${powerButtons}${deleteButton}</div>`;
           const metadataBlock =
             creatorMode && !compare
               ? `<details class="tech-details section-space"><summary>Technical details &amp; Studio reuse</summary><div class="detail-content">${fields ? `<dl>${fields}</dl>` : "<p>No supported generation metadata.</p>"}${powerButtons ? `<div class="button-row">${powerButtons}</div>` : ""}</div></details>`
@@ -856,13 +879,16 @@ export function mountLibrary(
         applyTransforms();
       }
       let draftCollections = [];
+      let originalCollections = [];
+      let orgInputEl = null;
       let renderOrganizeChips = () => {};
       let pendingTagValue = () => [];
       if (!compare) {
-        const originalCollections = normalizedTagList(rowCollections(items[0]));
+        originalCollections = normalizedTagList(rowCollections(items[0]));
         draftCollections = [...originalCollections];
         const orgForm = box.querySelector(".organize");
         const orgInput = orgForm.querySelector("input");
+        orgInputEl = orgInput;
         const chipsBox = orgForm.querySelector(".organize-chips");
         pendingTagValue = () => {
           const v = orgInput.value.trim();
@@ -960,6 +986,9 @@ export function mountLibrary(
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             e.preventDefault();
             step(e.key === "ArrowLeft" ? -1 : 1);
+          } else if (e.key === "f") {
+            e.preventDefault();
+            box.querySelector('[data-lightbox-star="0"]')?.click();
           }
         };
         if (move)
@@ -973,13 +1002,42 @@ export function mountLibrary(
             toast("Maximum " + MAX_COLLECTIONS + " collections per image.");
             return;
           }
+          const saveBtn = box.querySelector(".organize button[type=submit]");
+          saveBtn.disabled = true;
           try {
             await organize(items[0], !!items[0].favorite, finalCollections);
-            dialog.close();
+            items[0].collections = [...finalCollections];
+            items[0].collection = finalCollections[0] ?? "";
+            originalCollections.splice(0, originalCollections.length, ...finalCollections);
+            draftCollections = [...finalCollections];
+            if (orgInputEl) orgInputEl.value = "";
+            renderOrganizeChips();
+            saveBtn.textContent = "Save";
             toast("Collections updated.");
           } catch {
-            box.querySelector(".organize button[type=submit]").textContent =
-              "Retry";
+            saveBtn.textContent = "Retry";
+          } finally {
+            if (saveBtn.isConnected) saveBtn.disabled = false;
+          }
+        };
+      for (const b of box.querySelectorAll("[data-lightbox-star]"))
+        b.onclick = async () => {
+          const idx = Number(b.dataset.lightboxStar);
+          const row = items[idx];
+          if (!row) return;
+          const nextFav = !row.favorite;
+          b.disabled = true;
+          try {
+            await organize(row, nextFav, rowCollections(row));
+            row.favorite = nextFav ? 1 : 0;
+            const liveRow = rows.find((r) => r.id === row.id);
+            if (liveRow) liveRow.favorite = row.favorite;
+            b.setAttribute("aria-pressed", String(nextFav));
+            b.textContent = nextFav ? "★ Favorited" : "☆ Favorite";
+          } catch {
+            toast("Could not update favorite.");
+          } finally {
+            if (b.isConnected) b.disabled = false;
           }
         };
       for (const b of box.querySelectorAll("[data-inspect]"))
@@ -1135,13 +1193,13 @@ export function mountLibrary(
   $("#clear-picks").onclick = () => {
     selection.clear();
     selected();
-    load();
+    syncSelectionTiles();
   };
   $("#bulk-tag").onclick = () => {
     if (!selection.size) return;
     const dialog = document.querySelector("#modal");
     modal(
-      `<form class="bulk-form"><h3>Tag ${selection.size} selected image(s)</h3>
+      `<form class="bulk-form">
       <p>Update collections for ${selection.size} selected image(s). Favorites and other tags are kept.</p>
       <label>Add collections (comma-separated)<input name="add" list="bulk-collections" placeholder="e.g. Portraits, Approved"></label>
       <label>Remove collections (comma-separated)<input name="remove" list="bulk-collections" placeholder="Optional"></label>
@@ -1149,6 +1207,7 @@ export function mountLibrary(
         .map((c) => `<option value="${esc(c)}"></option>`)
         .join("")}</datalist>
       <div class="button-row"><button type="submit" class="primary">Apply tags</button></div></form>`,
+      { title: `Tag ${selection.size} selected image(s)` },
     );
     const bulkForm = dialog.querySelector(".bulk-form");
     const parseCsv = (raw) =>
@@ -1235,7 +1294,7 @@ export function mountLibrary(
         else if (selection.size < MAX_SELECTION) selection.set(row.id, row);
         else return toast("Select up to " + MAX_SELECTION + " images at a time.");
         selected();
-        load();
+        syncSelectionTiles();
     }
   };
   load().then(() => {

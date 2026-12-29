@@ -726,11 +726,11 @@ export async function mountStudio(
 }
 
 function promptDialog({ modal, esc, toast, workspace, pair, apply, save }) {
-  modal(`<section class="creative" id="prompts"><h3>Prompt library</h3>
+  modal(`<section class="creative" id="prompts">
  <p>Save positive and negative text together, without changing model or sampling settings. Stored on the server.</p>
  <details ${save ? "open" : ""}><summary>Save current prompts</summary>
  <form class="clip-save"><input aria-label="Prompt name" required maxlength="80" placeholder="Name this prompt pair"><button class="primary">Save pair</button></form></details>
- <p role="status"></p><input type="search" placeholder="Search names or prompt text" aria-label="Search prompt library"><div class="creative-list"></div></section>`);
+ <p role="status"></p><input type="search" placeholder="Search names or prompt text" aria-label="Search prompt library"><div class="creative-list"></div></section>`, { title: "Prompt library" });
   const dialog = document.querySelector("#modal");
   const root = dialog.querySelector("#prompts"),
     list = root.querySelector(".creative-list"),
@@ -818,9 +818,9 @@ function modelDialog({
   current,
   choose,
 }) {
-  modal(`<section class="creative" id="models"><h3>Compatible models</h3>
+  modal(`<section class="creative" id="models">
  <p>Pin frequently used models or inspect previous outputs. Selecting a model leaves your prompts untouched.</p>
- <input type="search" aria-label="Search models" placeholder="Filter ${models.length} compatible models"><p role="status"></p><div class="creative-list"></div></section>`);
+ <input type="search" aria-label="Search models" placeholder="Filter ${models.length} compatible models"><p role="status"></p><div class="creative-list"></div></section>`, { title: "Compatible models" });
   const dialog = document.querySelector("#modal"),
     root = dialog.querySelector("#models");
   const search = root.querySelector("input"),
@@ -936,13 +936,13 @@ function comparisonDialog({
   const installedModels = recipe.schema.ckpt_name[0];
   const baseModelMissing = !installedModels.includes(base.ckpt_name);
   const otherModels = installedModels.filter((m) => m !== base.ckpt_name);
-  modal(`<section class="creative" id="experiment"><h3>${saved ? "Saved comparison set" : "Compare two variations"}</h3>
+  modal(`<section class="creative" id="experiment">
  <p>A uses your current settings. Change one input for B. Each run requests one image, regardless of the Studio batch size.</p>
  <label>Change for B<select id="axis"><option value="ckpt_name" ${otherModels.length || saved?.axis === "ckpt_name" ? "" : "disabled"}>Model</option><option value="seed">Seed</option><option value="positive">Positive prompt</option></select></label>
  <div class="variants"><section><b>A · Original</b><p id="original-value"></p></section><section><b>B · Variation</b><div id="alternative"></div></section></div>
  <p id="fixed"></p>
  <details><summary>Review shared settings</summary><p id="review-settings"></p></details>
- <p role="status"></p><div class="clip-actions"><button id="plan-pair">Save comparison set</button><button class="primary" id="queue-pair">Queue 2 jobs</button></div></section>`);
+ <p role="status"></p><div class="clip-actions"><button id="plan-pair">Save comparison set</button><button class="primary" id="queue-pair">Queue 2 jobs</button></div></section>`, { title: saved ? "Saved comparison set" : "Compare two variations" });
   const dialog = document.querySelector("#modal"),
     root = dialog.querySelector("#experiment"),
     find = (s) => root.querySelector(s);

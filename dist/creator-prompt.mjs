@@ -553,6 +553,25 @@ export function generateSeedList(count = 1, getRandomValues) {
  * run config via buildQuickSceneConfig, applying smart framing, lighting, and
  * optional world-bias neutralization deterministically.
  */
+export function shortPillLabel(key, text, maxLen = 22) {
+  const cleanKey = String(key ?? "").trim();
+  if (!/^[WP]\d+$/i.test(cleanKey)) return cleanKey;
+  const firstClause = String(text ?? "")
+    .split(/[.,;\n]/)[0]
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!firstClause) return cleanKey;
+  let snippet = firstClause;
+  if (firstClause.length > maxLen) {
+    const cut = firstClause.slice(0, Math.max(1, maxLen - 1));
+    const lastSpace = cut.lastIndexOf(" ");
+    snippet =
+      (lastSpace >= Math.floor(maxLen / 2) ? cut.slice(0, lastSpace) : cut).trimEnd() +
+      "…";
+  }
+  return `${cleanKey} · ${snippet}`;
+}
+
 export function buildCreatorSceneConfig({ profile, template, scene }) {
   const fields = {};
   const omittedFields = [];
